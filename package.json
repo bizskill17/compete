@@ -16,7 +16,8 @@
     "recover-admin": "node --env-file-if-exists=.env scripts/admin.mjs recover"
   },
   "dependencies": {
-    "mysql2": "^3.14.0"
+    "mysql2": "^3.14.0",
+    "nodemailer": "10.6.5"
   },
   "devDependencies": {
     "jsdom": "^26.1.0"

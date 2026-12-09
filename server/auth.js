@@ -1,3 +1,4 @@
+import {emailReady,sendEmail} from './email.js';
 import { decodePassport, savePassport } from './passport.js';
 import { randomBytes, randomUUID, createHash, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
@@ -68,7 +69,7 @@ export async function authenticate(store, config, path, body, cookie) {
     });
   }
   if (path === '/api/auth/forgot') {
-    if(!config.RESEND_API_KEY||!config.EMAIL_FROM||!config.APP_URL)return {status:503,body:{error:'Password reset email is not configured yet. Contact the organizer.'}};
+    if(!emailReady(config)||!config.APP_URL)return {status:503,body:{error:'Password reset email is not configured yet. Contact the organizer.'}};
     const email=normalize(body.email), message={message:'If an active participant account exists, a reset link will be emailed shortly.'};
     if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254)return {status:400,body:{error:'Enter a valid email address.'}};
     return store.lock(emailKey(email),async()=>{
@@ -79,7 +80,7 @@ export async function authenticate(store, config, path, body, cookie) {
       if(account&&!account.disabled){
         const token=randomBytes(32).toString('hex'), resetKey='reset/'+digest(token);
         await save(store,resetKey,{accountKey:emailKey(email),accountId:account.id,version:account.authVersion||1,expires:Date.now()+1800000});
-        try {const response=await fetch('https://api.resend.com/emails',{method:'POST',signal:AbortSignal.timeout(15000),headers:{Authorization:'Bearer '+config.RESEND_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({from:config.EMAIL_FROM,to:[email],subject:'Reset your password',text:'Open this link to reset your password within 30 minutes: '+new URL('/reset-password?token='+token,config.APP_URL).href+'\nIf you did not request this, ignore this email.'})});if(!response.ok){await store.delete(resetKey);console.error('Password reset delivery failed');}}catch{await store.delete(resetKey);console.error('Password reset delivery failed');}
+        try {await sendEmail(config,{to:email,subject:'Reset your password',text:'Open this link to reset your password within 30 minutes: '+new URL('/reset-password?token='+token,config.APP_URL).href+'\nIf you did not request this, ignore this email.'});}catch{await store.delete(resetKey);console.error('Password reset delivery failed');}
       }
       return {body:message};
     });

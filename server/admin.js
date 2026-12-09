@@ -1,3 +1,4 @@
+import { emailReady, sendEmail } from './email.js';
 import { publishResults } from './participant.js';
 import { generateCompetitionDraft } from './competition-ai.js';
 import { randomUUID } from 'node:crypto';
@@ -38,12 +39,20 @@ export async function adminRequest(request, env) {
       cursor = page.truncated ? page.cursor : undefined;
     } while (cursor);
     return reply({ competitions, categories, participants: accounts.map(cleanUser), entries, payments: keyedPayments, branding: storedBranding||{name:'compete.',logo:false,updatedAt:''},
-      ready: { payments: !!(env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET), ai: !!aiProvider(env), aiProvider: aiProvider(env), webhook: !!env.RAZORPAY_WEBHOOK_SECRET, database: !!env.DB_NAME },
+      ready: { email: emailReady(env), payments: !!(env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET), ai: !!aiProvider(env), aiProvider: aiProvider(env), webhook: !!env.RAZORPAY_WEBHOOK_SECRET, database: !!env.DB_NAME },
       stats: { participants: accounts.filter(a => a.role !== 'admin').length, active: competitions.filter(c => c.status === 'open').length,
         pending: entries.filter(e => !e.reviewStatus).length, collected: keyedPayments.filter(p => p.paid).reduce((sum, p) => sum + p.amount, 0) } });
   }
   if (request.method !== 'POST') return reply({ error: 'Not found' }, 404);
   const body = await request.json();
+  if(path==='/api/admin/test-email'){
+    if(!emailReady(env))return reply({error:'Email service is not configured.'},503);
+    const key='settings/test-email-rate', now=Date.now(), prior=await read(store,key);
+    if(prior?.until>now)return reply({error:'Please wait one minute before sending another test.'},429);
+    await save(store,key,{until:now+60000});
+    try {await sendEmail(env,{to:env.identity.email,subject:'Compete – Test Email',text:'Your Compete email service is working.'});return reply({ok:true});}
+    catch {console.error('Admin test email delivery failed');return reply({error:'Email delivery failed. Check SMTP settings and runtime logs.'},502);}
+  }
   if(path==='/api/admin/branding'){
     const name=String(body.name||'').trim();
     if(!name||name.length>60)return reply({error:'Enter a website name of 1–60 characters.'},400);

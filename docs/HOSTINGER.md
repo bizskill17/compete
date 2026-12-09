@@ -65,4 +65,7 @@ A participant who has paid can retry the entry form without another charge: the 
 
 ## Limits in this revision
 
-Accounts use email/password with organizer-assisted recovery; email delivery/verification is not configured. Uploads are limited to 5 MB and stored in MySQL, so monitor database quota and backup size. No existing R2 data migration is performed. Prize payout and refund processing are manual. No public deployment, real payment or real AI request has been performed as part of this GitHub change.
+Accounts use email/password with organizer-assisted recovery; email verification is not configured; password reset email is available after SMTP setup. Uploads are limited to 5 MB and stored in MySQL, so monitor database quota and backup size. No existing R2 data migration is performed. Prize payout and refund processing are manual. No public deployment, real payment or real AI request has been performed as part of this GitHub change.
+
+## Password reset email (SMTP)
+Set SMTP_HOST=smtp.hostinger.com, SMTP_PORT=465, SMTP_SECURE=true, SMTP_USER to your full mailbox address, SMTP_PASSWORD to its password and EMAIL_FROM to the same mailbox (optionally with a display name). Keep APP_URL set to your final HTTPS origin. Redeploy, then use Admin → Settings → Send Test Email (sends only to the signed-in administrator). Confirm receipt and test Forgot Password. Never commit mailbox credentials. Resend remains an optional fallback for existing deployments without SMTP settings.
