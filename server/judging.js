@@ -16,7 +16,7 @@ export async function judgeArtwork(config, competition, art) {
       const model = config.GEMINI_MODEL || 'gemini-3.8-flash';
       if (!/^[a-zA-Z0-9._-]+$/.test(model)) throw new JudgingError('Check GEMINI_MODEL in Hostinger settings.');
       response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', {
-        method: 'POST', signal: AbortSignal.timeout(60000),
+        method: 'POST', signal: AbortSignal.timeout(20000),
         headers: { 'x-goog-api-key': config.GEMINI_API_KEY, 'Content-Type': 'application/json' },
         body: JSON.stringify({ systemInstruction: { parts: [{ text: rubric }] },
           contents: [{ role: 'user', parts: [{ text: prompt }, { inlineData: { mimeType: mime, data: image } }] }],
@@ -27,7 +27,7 @@ export async function judgeArtwork(config, competition, art) {
       });
     } else {
       response = await fetch('https://api.openai.com/v1/chat/completions', {
-        method: 'POST', signal: AbortSignal.timeout(60000),
+        method: 'POST', signal: AbortSignal.timeout(20000),
         headers: { Authorization: 'Bearer ' + config.OPENAI_API_KEY, 'Content-Type': 'application/json' },
         body: JSON.stringify({ model: config.OPENAI_MODEL || 'gpt-4o', temperature: 0, response_format: { type: 'json_object' },
           messages: [{ role: 'system', content: rubric }, { role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: 'data:' + mime + ';base64,' + image } }] }] })
@@ -63,6 +63,7 @@ export async function judgeArtwork(config, competition, art) {
     return { result, provider, model: provider === 'Gemini' ? config.GEMINI_MODEL || 'gemini-3.8-flash' : config.OPENAI_MODEL || 'gpt-4o' };
   } catch (error) {
     if (error instanceof JudgingError) throw error;
+    if (['TimeoutError', 'AbortError'].includes(error?.name)) throw new JudgingError(provider + ' scoring timed out. Your review is saved. Retry AI scoring shortly.');
     throw new JudgingError('AI assessment could not complete. Your entry remains pending; retry later.');
   }
 }
