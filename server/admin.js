@@ -1,7 +1,8 @@
 import { publishResults } from './participant.js';
 import { generateCompetitionDraft } from './competition-ai.js';
 import { randomUUID } from 'node:crypto';
-import { aiProvider, judgeArtwork } from './judging.js';
+import { aiProvider } from './judging.js';
+import { queuedScoring } from './scoring-queue.js';
 import { emailKey, hashPassword } from './auth.js';
 const read = async (store, key) => (await store.get(key))?.json();
 const save = (store, key, value) => store.put(key, JSON.stringify(value));
@@ -166,28 +167,12 @@ export async function adminRequest(request, env) {
     if (!reason) return reply({ error: 'Enter a reason.' }, 400);
     let updated = { ...entry, reviewStatus: body.reviewStatus, reviewReason: reason, reviewedAt: new Date().toISOString() };
     await save(store, 'entry/' + entry.id, updated);
-    if (body.reviewStatus === 'accepted' && updated.status !== 'judged' && updated.status !== 'review') {
-      if (!aiProvider(env)) return reply({ ...updated, aiJudgingPending: true, aiJudgingError: 'AI judging is not configured yet.' });
-      const competition = await read(store, 'competition/' + updated.competition);
-      const art = await store.get('art/' + updated.id);
-      if (!competition || !art) return reply({ error: 'Unable to find the competition or entry image for AI judging.' }, 404);
-      let assessment;
-      try { assessment = await judgeArtwork(env, competition, art); }
-      catch (error) { return reply({ ...updated, aiJudgingPending: true, aiJudgingError: error.message }); }
-      const result = assessment.result;
-      const keys = ['creativity', 'composition', 'craftsmanship', 'theme'];
-      updated = {
-        ...updated,
-        status: result.eligible ? 'judged' : 'review',
-        score: keys.reduce((total, key) => total + Number(result[key] || 0), 0),
-        feedback: String(result.feedback || '').slice(0, 2000),
-        rubric: result,
-        aiProvider: assessment.provider,
-        aiModel: assessment.model,
-        judgedAt: new Date().toISOString()
-      };
-      await save(store, 'entry/' + updated.id, updated);
+    if(body.reviewStatus==='accepted'&&!Number.isFinite(updated.score)){
+      updated={...updated,aiScoring:queuedScoring(updated)};
+      await save(store,'entry/'+entry.id,updated);
+      return reply({...updated,aiJudgingQueued:true});
     }
+    if(body.reviewStatus==='rejected'&&updated.aiScoring){updated={...updated,aiScoring:{state:'cancelled'}};await save(store,'entry/'+entry.id,updated);}
     return reply(updated);
   }
   return reply({ error: 'Not found' }, 404);

@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import { startScoringQueue } from './scoring-queue.js';
 import { readFile } from 'node:fs/promises';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import app from './app.js';
@@ -97,6 +98,8 @@ export async function createAppServer(store, config = {}) {
       else outgoing.end();
     } finally { inflight--; }
   });
+  const scoringQueue=startScoringQueue(store,config);
+  server.on('close',()=>scoringQueue.stop());
   server.requestTimeout = 30000;
   server.headersTimeout = 10000;
   return server;
