@@ -28,6 +28,10 @@ aside{background:#082b50;color:#fff}
 .card,.metric,.login-card{background:#fff}
 dialog.competition-editor{background:#f4fbfd}
 th{background:#f1f9fc}
+/* Match participant authentication card. */
+.login-wrap .login-side .login-card{width:100%;max-width:510px;padding:32px 40px;background:#fff;border:1px solid var(--line);border-radius:18px;box-shadow:0 8px 28px #082b5008}
+.login-wrap .login-card .login-brand .brand-logo{background:transparent;padding:5px;border-radius:0}
+@media(max-width:600px){.login-wrap .login-side{padding:24px 16px}.login-wrap .login-side .login-card{padding:24px 22px;border-radius:16px}}
 </style></head><body>
 <section id="login" class="login-wrap hide"><div class="login-side"><div class="login-card"><a class="brand login-brand" href="/">compete.</a><h1>Welcome back.</h1><p class="muted">Log in to your admin account.</p><form id="loginForm"><label for="email">Email address</label><input id="email" type="email" name="email" autocomplete="username" required><label for="password">Password</label><input id="password" type="password" name="password" autocomplete="current-password" minlength="4" maxlength="20" required><button class="orange">Sign in to dashboard →</button><p id="loginError" class="error" role="alert"></p></form><p><a id="forgotPassword" href="#forgot-password">Forgot password?</a></p><div class="setup-note"><p><a href="/">← Back to competitions</a></p></div></div></div></section>
 <section id="app" class="shell hide"><aside><a class="brand" href="/">compete.</a><nav id="nav"></nav><div class="side-bottom"><a href="/">↗ View public website</a><div class="sidebar-account"><span id="accountAvatar" class="account-avatar" aria-hidden="true"></span><div><strong id="accountName">Administrator</strong><small id="who"></small></div></div><button id="logout" class="danger">Log out</button></div></aside><main class="workspace"><header class="topbar"><h1 id="title"></h1></header><div id="content"></div></main></section>
