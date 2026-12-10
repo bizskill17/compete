@@ -1,3 +1,4 @@
+import { validateWebsite } from './website.js';
 import { emailReady, sendEmail } from './email.js';
 import { publishResults } from './participant.js';
 import { generateCompetitionDraft } from './competition-ai.js';
@@ -26,6 +27,7 @@ export async function adminRequest(request, env) {
     if(!photo)return reply({error:'Photo not found.'},404);
     return new Response(await photo.arrayBuffer(),{headers:{'Content-Type':photo.httpMetadata.contentType,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
   }
+  if(path==='/api/admin/website'&&request.method==='GET')return reply(await read(store,'settings/website')||{});
   if (path === '/api/admin/overview' && request.method === 'GET') {
     const [competitions, categories, accounts, entries, registrations, storedBranding] = await Promise.all([
       ...['competition/', 'category/', 'account/', 'entry/', 'registration/'].map(p => list(store, p)), read(store,'settings/branding')]);
@@ -45,6 +47,10 @@ export async function adminRequest(request, env) {
   }
   if (request.method !== 'POST') return reply({ error: 'Not found' }, 404);
   const body = await request.json();
+  if(path==='/api/admin/website'){
+    let content;try{content=validateWebsite(body);}catch(e){return reply({error:e.message},400);}
+    await save(store,'settings/website',content);return reply(content);
+  }
   if(path==='/api/admin/test-email'){
     if(!emailReady(env))return reply({error:'Email service is not configured.'},503);
     const key='settings/test-email-rate', now=Date.now(), prior=await read(store,key);
