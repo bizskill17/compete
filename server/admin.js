@@ -63,6 +63,9 @@ export async function adminRequest(request, env) {
     const name=String(body.name||'').trim();
     if(!name||name.length>60)return reply({error:'Enter a website name of 1–60 characters.'},400);
     let prior=await read(store,'settings/branding')||{name:'compete.',logo:false,updatedAt:''},logo=prior.logo===true;
+    const modes=['logo','name','both'];
+    if(body.displayMode!==undefined&&!modes.includes(body.displayMode))return reply({error:'Select a valid branding display option.'},400);
+    const displayMode=body.displayMode??(modes.includes(prior.displayMode)?prior.displayMode:((body.logo===null?false:body.logo!==undefined||logo)?'logo':'name'));
     if(body.logo!==undefined){
       if(body.logo===null){await store.delete('branding/logo');logo=false;}
       else{
@@ -73,7 +76,7 @@ export async function adminRequest(request, env) {
         await store.put('branding/logo',bytes,{httpMetadata:{contentType:upload.type}});logo=true;
       }
     }
-    const branding={name,logo,updatedAt:new Date().toISOString()};await save(store,'settings/branding',branding);return reply(branding);
+    const branding={name,logo,displayMode,updatedAt:new Date().toISOString()};await save(store,'settings/branding',branding);return reply(branding);
   }
   if(path==='/api/admin/results')return publishResults(store,body);
   if (path === '/api/admin/generate') {

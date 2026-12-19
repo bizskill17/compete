@@ -30,6 +30,17 @@ test('admin area authorizes every operation, manages categories and participants
     assert.equal((await request('/api/admin/art/missing', null, cookie)).status, 403);
   }
   assert.equal((await request('/api/admin/category', { mobile:'9876543210',name: 'Art' }, owner.cookie, 'https://evil.example')).status, 403);
+  // Branding display is persisted independently of the uploaded image.
+  const branding = {name:'HaiDum',logo:{type:'image/png',data:'iVBORw0KGgo='},displayMode:'both'};
+  assert.equal((await request('/api/admin/branding',branding,owner.cookie)).data.displayMode,'both');
+  for(const mode of ['name','logo','both']){
+    const saved=await request('/api/admin/branding',{name:'HaiDum',displayMode:mode},owner.cookie);
+    assert.equal(saved.status,200);assert.equal(saved.data.logo,true);assert.equal(saved.data.displayMode,mode);
+    assert.equal((await request('/api/state')).data.branding.displayMode,mode);
+  }
+  assert.equal((await request('/api/admin/branding',{name:'HaiDum',logo:null,displayMode:'invalid'},owner.cookie)).status,400);
+  assert.equal((await request('/api/state')).data.branding.logo,true);
+  assert.equal((await request('/api/admin/branding',{name:'HaiDum',displayMode:'name',logo:null},owner.cookie)).data.logo,false);
   const category = await request('/api/admin/category', { mobile:'9876543210',name: 'Drawing', active: true }, owner.cookie);
   assert.equal(category.status, 200);
   assert.equal((await request('/api/admin/category', { mobile:'9876543210',name: 'drawing' }, owner.cookie)).status, 409);
