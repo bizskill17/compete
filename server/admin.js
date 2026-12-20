@@ -42,7 +42,7 @@ export async function adminRequest(request, env) {
     } while (cursor);
     return reply({ competitions, categories, participants: accounts.map(cleanUser), entries, payments: keyedPayments, branding: storedBranding||{name:'compete.',logo:false,updatedAt:''},
       ready: { email: emailReady(env), payments: !!(env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET), ai: !!aiProvider(env), aiProvider: aiProvider(env), webhook: !!env.RAZORPAY_WEBHOOK_SECRET, database: !!env.DB_NAME },
-      stats: { participants: accounts.filter(a => a.role !== 'admin').length, active: competitions.filter(c => c.status === 'open').length,
+      stats: { participants: accounts.filter(a => a.role === 'participant').length, registered: registrations.filter(r=>r.paid||r.joined).length,checkedIn:registrations.filter(r=>r.checkedInAt).length,active: competitions.filter(c => c.status === 'open').length,
         pending: entries.filter(e => !e.reviewStatus).length, collected: keyedPayments.filter(p => p.paid).reduce((sum, p) => sum + p.amount, 0) } });
   }
   if (request.method !== 'POST') return reply({ error: 'Not found' }, 404);
