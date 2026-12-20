@@ -187,7 +187,7 @@ export async function adminRequest(request, env) {
     if(scores.some((v,i)=>!Number.isFinite(v)||v<0||v>competition.criteria[i].max))return reply({error:'Scores must be within each criterion maximum.'},400);
     const score=Math.round(scores.reduce((a,b)=>a+b,0)*100/maxTotal);
     const feedback=String(body.feedback||'').trim().slice(0,1000);
-    const updated={...entry,reviewStatus:'accepted',status:'judged',score,physicalScores:competition.criteria.map((criterion,i)=>({name:criterion.name,score:scores[i],max:criterion.max})),feedback,scoredBy:env.identity.email,scoredAt:new Date().toISOString(),reviewedAt:new Date().toISOString()};
+    const judge=env.identity.email,record={judge,score,scores,feedback,updatedAt:new Date().toISOString()},judgeScores=[...(entry.judgeScores||[]).filter(x=>x.judge!==judge),record],average=Math.round(judgeScores.reduce((sum,x)=>sum+x.score,0)/judgeScores.length);const updated={...entry,reviewStatus:'accepted',status:'judged',score:average,judgeScores,physicalScores:competition.criteria.map((criterion,i)=>({name:criterion.name,score:scores[i],max:criterion.max})),feedback,scoredBy:judge,scoredAt:new Date().toISOString(),reviewedAt:new Date().toISOString()};
     await save(store,'entry/'+entry.id,updated);return reply(updated);
   }
   if (path === '/api/admin/review') {

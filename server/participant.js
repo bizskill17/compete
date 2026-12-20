@@ -78,7 +78,7 @@ export async function publishResults(store,body){
  if(c.status!=='closed'&&Date.now()<=Date.parse(c.deadline+'T23:59:59+05:30'))return reply({error:'Close the competition or wait until its deadline before publishing results.'},409);
  const entries=(await records(store,'entry/')).map(r=>r.value).filter(e=>e.competition===c.id);
  if(!entries.length||entries.some(e=>!['accepted','rejected'].includes(e.reviewStatus)||(e.reviewStatus==='accepted'&&(!['judged','review'].includes(e.status)||!Number.isFinite(e.score)||e.score<0||e.score>100))))return reply({error:'Review every entry and score all accepted entries before publishing.'},409);
- const accepted=entries.filter(e=>e.reviewStatus==='accepted').sort((a,b)=>b.score-a.score||a.created.localeCompare(b.created)||a.id.localeCompare(b.id));
- const resultSnapshot=accepted.map((e,i)=>({id:e.id,name:e.name,title:e.title,score:e.score,feedback:e.feedback||'',rank:accepted.findIndex(a=>a.score===e.score)+1}));
+ const accepted=entries.filter(e=>e.reviewStatus==='accepted').sort((a,b)=>String(a.ageGroup||'').localeCompare(String(b.ageGroup||''))||b.score-a.score||a.created.localeCompare(b.created)||a.id.localeCompare(b.id));
+ const resultSnapshot=accepted.map(e=>({id:e.id,name:e.name,title:e.title,ageGroup:e.ageGroup||'',score:e.score,feedback:e.feedback||'',rank:1+accepted.filter(a=>String(a.ageGroup||'')===String(e.ageGroup||'')&&a.score>e.score).length}));
  await save(store,'competition/'+c.id,{...c,resultsPublished:true,resultSnapshot,resultsPublishedAt:new Date().toISOString()});return reply({ok:true});
 }
