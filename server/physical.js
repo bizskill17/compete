@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { emailReady, sendEmail } from './email.js';
 const read=async(s,k)=>(await s.get(k))?.json();
 const write=(s,k,v)=>s.put(k,JSON.stringify(v));
 const list=async(s,p)=>{const all=[];let cursor;do{const page=await s.list({prefix:p,cursor});for(const entry of page.objects)all.push({key:entry.key,value:await read(s,entry.key)});cursor=page.truncated?page.cursor:undefined;}while(cursor);return all.filter(x=>x.value);};
@@ -18,13 +19,14 @@ export async function physicalRequest(request,env){
   if(!person)return json({error:'Sign in required.'},401);
   const b=await request.json(),cid=String(b.competition||'');if(!safeId(cid))return json({error:'Invalid competition.'},400);
   const c=await read(s,'competition/'+cid);if(!c||c.judgingMode!=='physical'||c.status!=='open'||Date.now()>Date.parse(c.deadline+'T23:59:59+05:30'))return json({error:'Registration is closed.'},409);
-  const name=String(b.participantName||'').trim(),mobile=String(b.mobile||'').trim(),school=String(b.school||'').trim(),className=String(b.className||'').trim(),guardian=String(b.guardian||'').trim(),ageGroup=String(b.ageGroup||'').trim(),timeSlot=String(b.timeSlot||'').trim(),dob=String(b.dob||'').trim(),consent=b.consent===true;
+  const name=String(b.participantName||'').trim(),mobile=String(b.mobile||'').trim(),school=String(b.school||'').trim(),className=String(b.className||'').trim(),guardian=String(b.guardian||'').trim(),ageGroup=String(b.ageGroup||'').trim(),timeSlot=String(b.timeSlot||'').trim(),dob=String(b.dob||'').trim(),consent=b.consent===true,notifyConsent=b.notifyConsent===true;
   if(!name||name.length>100||!/^[0-9]{10}$/.test(mobile)||school.length>120||className.length>40||guardian.length>120||!consent||(dob&&!/^\d{4}-\d{2}-\d{2}$/.test(dob))||((c.ageGroups||[]).length&&!(c.ageGroups||[]).includes(ageGroup))||((c.timeSlots||[]).length&&!(c.timeSlots||[]).includes(timeSlot)))return json({error:'Enter valid participant information and confirm guardian/participant consent.'},400);
   const key='registration/'+cid+'/'+person.id,prior=await read(s,key);
   if(active(prior))return json({error:'You are already registered.'},409);
   if(c.capacity>0){const existing=await list(s,'registration/'+cid+'/');if(existing.filter(x=>active(x.value)).length>=c.capacity)return json({error:'Registration capacity is full.'},409);}
-  const updated={...prior,code:prior?.code||('CMP-'+randomBytes(6).toString('hex').toUpperCase()),participantName:name,mobile,school,className,guardian,ageGroup,timeSlot,dob,consent:true,created:prior?.created||new Date().toISOString(),cancelled:false};
+  const updated={...prior,code:prior?.code||('CMP-'+randomBytes(6).toString('hex').toUpperCase()),participantName:name,mobile,school,className,guardian,ageGroup,timeSlot,dob,consent:true,notifyConsent,created:prior?.created||new Date().toISOString(),cancelled:false};
   if(c.fee===0){updated.joined=true;updated.free=true;}await write(s,key,updated);
+  if(active(updated)&&updated.notifyConsent&&emailReady(env)){try{await sendEmail(env,{to:person.email,subject:'Compete registration confirmed — '+c.title,text:'Your registration is confirmed.\nCompetition: '+c.title+'\nRegistration ID: '+updated.code+'\nDate: '+(c.sessionDate||'')+'\nVenue: '+(c.venue||'')+'\nReporting: '+(c.reportingTime||'')+'\nPresent your QR entry pass at the venue.'});updated.confirmationSentAt=new Date().toISOString();await write(s,key,updated);}catch{}}
   return json({registered:active(updated),requiresPayment:c.fee>0,code:updated.code});
  }
  if(path==='/api/admin/physical/registrations'&&request.method==='GET'){
@@ -36,6 +38,15 @@ export async function physicalRequest(request,env){
   return json({registrations:regs.map(({key,value:r})=>{const segments=key.split('/'),competition=segments[1],uid=segments[2],c=comps.get(competition),a=users.get(uid);return {competition,uid,title:c?.title||'',name:r.participantName||a?.name||'',mobile:r.mobile||a?.mobile||'',school:r.school||'',className:r.className||'',ageGroup:r.ageGroup||'',timeSlot:r.timeSlot||'',code:r.code||'',payment:r.paid?'Paid':r.joined?'Free':'Pending',checkedInAt:r.checkedInAt||'',cancelled:!!r.cancelled,confirmed:active(r)};}).filter(r=>comps.get(r.competition)?.judgingMode==='physical')});
  }
  if(path==='/api/checkin/lookup'&&request.method==='GET'){if(!admin&&!person?.volunteer)return json({error:'Check-in access required.'},403);const code=String(u.searchParams.get('code')||'').trim().toUpperCase();if(!/^[A-Z0-9-]{5,40}$/.test(code))return json({error:'Invalid code.'},400);const row=(await list(s,'registration/')).find(x=>x.value.code===code);if(!row)return json({error:'Pass not found.'},404);const competition=row.key.split('/')[1];if(person.volunteer&&person.assignedCompetition!==competition)return json({error:'Not assigned to this event.'},403);const c=await read(s,'competition/'+competition),v=row.value;return json({code,name:v.participantName,competition:c?.title||'',payment:v.paid?'Paid':v.joined?'Free':'Pending',checkedInAt:v.checkedInAt||null,valid:active(v)});} 
+ if(path==='/api/admin/physical/reminders'&&request.method==='POST'){
+  if(!admin)return json({error:'Administrator access required.'},403);
+  if(!emailReady(env))return json({error:'Configure the email service first.'},503);
+  const b=await request.json(),cid=String(b.competition||'');if(!safeId(cid))return json({error:'Select a competition.'},400);
+  const c=await read(s,'competition/'+cid);if(!c||c.judgingMode!=='physical')return json({error:'Invalid physical competition.'},400);
+  const registrations=(await list(s,'registration/'+cid+'/')).filter(x=>active(x.value)&&x.value.notifyConsent&&!x.value.reminderSentAt).slice(0,5),accounts=await list(s,'account/'),users=new Map(accounts.map(x=>[x.value.id,x.value]));
+  let sent=0;for(const row of registrations){const uid=row.key.split('/')[2],person=users.get(uid);if(!person?.email)continue;try{await sendEmail(env,{to:person.email,subject:'Event reminder — '+c.title,text:'Your upcoming competition: '+c.title+'\nEvent date: '+(c.sessionDate||'')+'\nVenue: '+(c.venue||'')+'\nAddress: '+(c.venueAddress||'')+'\nReporting: '+(c.reportingTime||'')+'\nRegistration ID: '+row.value.code+'\nPlease bring your QR entry pass.'});await write(s,row.key,{...row.value,reminderSentAt:new Date().toISOString()});sent++;}catch{}}
+  return json({sent,remaining:(await list(s,'registration/'+cid+'/')).filter(x=>active(x.value)&&x.value.notifyConsent&&!x.value.reminderSentAt).length});
+ }
  if(path==='/api/admin/physical/manual'&&request.method==='POST'){
   if(!admin)return json({error:'Administrator access required.'},403);
   const b=await request.json(),cid=String(b.competition||'');if(!safeId(cid))return json({error:'Choose a competition.'},400);
