@@ -47,7 +47,7 @@ export async function identity(store, cookie = '') {
   if (session.expires < Date.now()) { await store.delete(key); return null; }
   const user = await read(store, session.accountKey);
   if (!user || user.disabled || (user.authVersion || 1) !== session.version) return null;
-  return { id: user.id, email: user.email, name: user.name, admin: user.role === 'admin', sessionKey: key };
+  return { id: user.id, email: user.email, name: user.name, admin: user.role === 'admin', volunteer:user.role==='volunteer',assignedCompetition:user.assignedCompetition||'',sessionKey: key };
 }
 export async function authenticate(store, config, path, body, cookie) {
   const current = await identity(store, cookie), secure = config.NODE_ENV === 'production' ? '; Secure' : '';

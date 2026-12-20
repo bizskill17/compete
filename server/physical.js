@@ -35,6 +35,7 @@ export async function physicalRequest(request,env){
   const comps=new Map(competitions.map(x=>[x.value.id,x.value])),users=new Map(people.map(x=>[x.value.id,x.value]));
   return json({registrations:regs.map(({key,value:r})=>{const segments=key.split('/'),competition=segments[1],uid=segments[2],c=comps.get(competition),a=users.get(uid);return {competition,uid,title:c?.title||'',name:r.participantName||a?.name||'',mobile:r.mobile||a?.mobile||'',school:r.school||'',className:r.className||'',ageGroup:r.ageGroup||'',timeSlot:r.timeSlot||'',code:r.code||'',payment:r.paid?'Paid':r.joined?'Free':'Pending',checkedInAt:r.checkedInAt||'',cancelled:!!r.cancelled,confirmed:active(r)};}).filter(r=>comps.get(r.competition)?.judgingMode==='physical')});
  }
+ if(path==='/api/checkin/lookup'&&request.method==='GET'){if(!admin&&!person?.volunteer)return json({error:'Check-in access required.'},403);const code=String(u.searchParams.get('code')||'').trim().toUpperCase();if(!/^[A-Z0-9-]{5,40}$/.test(code))return json({error:'Invalid code.'},400);const row=(await list(s,'registration/')).find(x=>x.value.code===code);if(!row)return json({error:'Pass not found.'},404);const competition=row.key.split('/')[1];if(person.volunteer&&person.assignedCompetition!==competition)return json({error:'Not assigned to this event.'},403);const c=await read(s,'competition/'+competition),v=row.value;return json({code,name:v.participantName,competition:c?.title||'',payment:v.paid?'Paid':v.joined?'Free':'Pending',checkedInAt:v.checkedInAt||null,valid:active(v)});} 
  if(path==='/api/admin/physical/manual'&&request.method==='POST'){
   if(!admin)return json({error:'Administrator access required.'},403);
   const b=await request.json(),cid=String(b.competition||'');if(!safeId(cid))return json({error:'Choose a competition.'},400);
@@ -50,12 +51,13 @@ export async function physicalRequest(request,env){
   const created=[];for(const v of normalized){const uid='walkin-'+randomBytes(12).toString('hex'),code='CMP-'+randomBytes(6).toString('hex').toUpperCase(),now=new Date().toISOString(),reg={code,participantName:v.name,mobile:v.mobile,school:v.school,ageGroup:v.ageGroup,timeSlot:v.timeSlot,className:v.className,guardian:v.guardian,created:now,manual:true,offlinePayment:paid,paid:c.fee>0&&paid,joined:c.fee===0,free:c.fee===0};await write(s,'registration/'+cid+'/'+uid,reg);created.push({code,name:v.name});}
   return json({count:created.length,created});
  }
- if(path==='/api/admin/physical/checkin'&&request.method==='POST'){
-  if(!admin)return json({error:'Administrator access required.'},403);
+ if((path==='/api/admin/physical/checkin'||path==='/api/checkin/mark')&&request.method==='POST'){
+  if(!admin&&!person?.volunteer)return json({error:'Check-in access required.'},403);
   const b=await request.json(),code=String(b.code||'').trim().toUpperCase(),status=b.status||'present';
   if(!/^[A-Z0-9-]{5,40}$/.test(code)||!['present','absent'].includes(status))return json({error:'Enter a valid entry code and status.'},400);
   const rows=await list(s,'registration/'),row=rows.find(x=>x.value.code===code);
   if(!row)return json({error:'Registration code not found.'},404);
+  if(person.volunteer&&person.assignedCompetition!==row.key.split('/')[1])return json({error:'Not assigned to this event.'},403);
   if(!active(row.value))return json({error:'Registration is unpaid or cancelled.'},409);
   if(status==='present'&&row.value.checkedInAt)return json({error:'Participant already checked in.'},409);
   const updated={...row.value,checkedInAt:status==='present'?new Date().toISOString():null,checkInBy:person.email};await write(s,row.key,updated);if(status==='present'){const segments=row.key.split('/'),cid=segments[1],uid=segments[2],c=await read(s,'competition/'+cid),id=cid+'_'+uid,old=await read(s,'entry/'+id);if(c?.judgingMode==='physical'&&!old){await write(s,'entry/'+id,{id,uid,competition:cid,name:updated.participantName,title:c.title,competitionTitle:c.title,ageGroup:updated.ageGroup||'',school:updated.school||'',created:new Date().toISOString(),status:'pending',reviewStatus:'pending',attendanceVerified:true,certificate:'CMP-'+randomBytes(5).toString('hex').toUpperCase()});}}return json({ok:true,code,status,checkedInAt:updated.checkedInAt});

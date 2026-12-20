@@ -17,7 +17,7 @@ async function list(store, prefix) {
   return result.filter(Boolean);
 }
 const reply = (body, status = 200) => Response.json(body, { status });
-const cleanUser = ({ id, name, email, role, disabled, created, photoKey, photoUpdatedAt }) => ({ id, name, email, role, disabled: !!disabled, created, photo:!!photoKey, photoUpdatedAt:photoUpdatedAt||'' });
+const cleanUser = ({ id, name, email, role, assignedCompetition, disabled, created, photoKey, photoUpdatedAt }) => ({ id, name, email, role, assignedCompetition:assignedCompetition||'',disabled: !!disabled, created, photo:!!photoKey, photoUpdatedAt:photoUpdatedAt||'' });
 export async function adminRequest(request, env) {
   if (!env.identity?.admin) return reply({ error: 'Administrator access required.' }, 403);
   const path = new URL(request.url).pathname, store = env.BUCKET;
@@ -166,13 +166,13 @@ export async function adminRequest(request, env) {
       const old = await read(store, key);
       if (body.id) {
         if (!old || old.id !== body.id || old.role === 'admin') return reply({ error: 'Participant not found or cannot be edited here.' }, 404);
-        const changed = !!body.disabled !== !!old.disabled;
-        const user = { ...old, name, disabled: !!body.disabled, authVersion: (old.authVersion || 1) + (changed ? 1 : 0) };
+        const role=body.role==='volunteer'?'volunteer':'participant',assignedCompetition=role==='volunteer'?String(body.assignedCompetition||''):'';if(role==='volunteer'&&(!/^[a-zA-Z0-9-]{1,80}$/.test(assignedCompetition)||!(await read(store,'competition/'+assignedCompetition))))return reply({error:'Choose a valid assigned competition.'},400);const changed = !!body.disabled !== !!old.disabled||role!==old.role||assignedCompetition!==(old.assignedCompetition||'');
+        const user = { ...old, name,role,assignedCompetition,disabled: !!body.disabled, authVersion: (old.authVersion || 1) + (changed ? 1 : 0) };
         await save(store, key, user); return reply(cleanUser(user));
       }
       if (old || email === String(env.ADMIN_EMAIL || '').trim().toLowerCase()) return reply({ error: 'This email is already used or reserved.' }, 409);
       if (typeof body.password !== 'string' || body.password.length < 4 || body.password.length > 20) return reply({ error: 'Use a password of 4–20 characters.' }, 400);
-      const user = { id: randomUUID(), email, name, passwordHash: await hashPassword(body.password), role: 'participant', authVersion: 1, created: new Date().toISOString() };
+      const role=body.role==='volunteer'?'volunteer':'participant',assignedCompetition=role==='volunteer'?String(body.assignedCompetition||''):'';if(role==='volunteer'&&(!/^[a-zA-Z0-9-]{1,80}$/.test(assignedCompetition)||!(await read(store,'competition/'+assignedCompetition))))return reply({error:'Choose a valid assigned competition.'},400);const user = { id: randomUUID(), email, name, passwordHash: await hashPassword(body.password), role,assignedCompetition,authVersion: 1, created: new Date().toISOString() };
       await save(store, key, user); return reply(cleanUser(user));
     });
   }

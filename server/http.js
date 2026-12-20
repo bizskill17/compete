@@ -18,6 +18,7 @@ export async function createAppServer(store, config = {}) {
   const page = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
   const adminPage = await readFile(new URL('../public/admin.html', import.meta.url), 'utf8');
   const qrScript = await readFile(new URL('../public/qr.min.js', import.meta.url), 'utf8');
+  const checkinPage=await readFile(new URL('../public/checkin.html',import.meta.url),'utf8');
   const rate = new Map(); let inflight = 0;
   const server = createServer(async (incoming, outgoing) => {
     const send = (body, status = 200, headers = {}) => {
@@ -76,6 +77,7 @@ export async function createAppServer(store, config = {}) {
         send({ ok: true }); return;
       }
       const user = await identity(store, cookie);
+      if(url.pathname==='/check-in'&&method==='GET'){send(checkinPage,200,{'content-type':'text/html; charset=utf-8'});return;}
       const headers = new Headers();
       if (incoming.headers['content-type']) headers.set('Content-Type', incoming.headers['content-type']);
       headers.set('Content-Length', String(bytes.length));
@@ -89,7 +91,7 @@ export async function createAppServer(store, config = {}) {
         if (!art) { send({ error: 'Image not found.' }, 404); return; }
         send(Buffer.from(await art.arrayBuffer()), 200, { 'content-type': art.httpMetadata.contentType, 'Content-Disposition': 'inline' }); return;
       }
-      const run = () => (url.pathname.startsWith('/api/physical/')||url.pathname.startsWith('/api/admin/physical/')) ? physicalRequest(request,environment) : url.pathname.startsWith('/api/participant/') ? participantRequest(request, environment) : url.pathname.startsWith('/api/admin/') && url.pathname !== '/api/admin/competition' ? adminRequest(request, environment) : app.fetch(request, environment);
+      const run = () => (url.pathname.startsWith('/api/physical/')||url.pathname.startsWith('/api/admin/physical/')||url.pathname.startsWith('/api/checkin/')) ? physicalRequest(request,environment) : url.pathname.startsWith('/api/participant/') ? participantRequest(request, environment) : url.pathname.startsWith('/api/admin/') && url.pathname !== '/api/admin/competition' ? adminRequest(request, environment) : app.fetch(request, environment);
       let response;
       if (method === 'POST' && url.pathname !== '/api/admin/generate') {
         response = await store.lock('competition-write', run);
