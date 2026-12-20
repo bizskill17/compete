@@ -17,6 +17,7 @@ export async function createAppServer(store, config = {}) {
   const origin = config.APP_URL ? new URL(config.APP_URL).origin : null;
   const page = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
   const adminPage = await readFile(new URL('../public/admin.html', import.meta.url), 'utf8');
+  const qrScript = await readFile(new URL('../public/qr.min.js', import.meta.url), 'utf8');
   const rate = new Map(); let inflight = 0;
   const server = createServer(async (incoming, outgoing) => {
     const send = (body, status = 200, headers = {}) => {
@@ -30,6 +31,7 @@ export async function createAppServer(store, config = {}) {
       const requestOrigin = origin || 'http://127.0.0.1:' + server.address().port;
       const url = new URL(incoming.url, requestOrigin), method = incoming.method;
       if (['/admin', '/admin/'].includes(url.pathname) && method === 'GET') { send(adminPage, 200, { 'content-type': 'text/html; charset=utf-8' }); return; }
+      if(url.pathname==='/qr.min.js'&&method==='GET'){send(qrScript,200,{'content-type':'application/javascript; charset=utf-8','cache-control':'public, max-age=86400'});return;}
       if (url.pathname === '/health' && method === 'GET') { send({ ok: true }); return; }
       if (!['GET', 'HEAD', 'POST'].includes(method)) { send({ error: 'Method not allowed' }, 405, { Allow: 'GET, HEAD, POST' }); return; }
       if (method === 'POST' && url.pathname !== webhookPath && incoming.headers.origin !== requestOrigin) { send({ error: 'Request origin does not match this website.' }, 403); return; }
