@@ -5,6 +5,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import app from './app.js';
 import { participantRequest } from './participant.js';
 import { adminRequest } from './admin.js';
+import { physicalRequest } from './physical.js';
 import { identity, authenticate } from './auth.js';
 const read = async (store, key) => (await store.get(key))?.json();
 const save = (store, key, data) => store.put(key, JSON.stringify(data));
@@ -68,7 +69,7 @@ export async function createAppServer(store, config = {}) {
           const payment = event.payload?.payment?.entity, order = payment?.order_id ? await read(store, 'order/' + payment.order_id) : null;
           if (!order) return;
           if (payment.status !== 'captured' || payment.amount !== order.amount || payment.currency !== 'INR') throw new Error('Payment webhook amount/status mismatch');
-          await save(store, 'registration/' + order.competition + '/' + order.uid, { paid: true, order: payment.order_id, payment: payment.id });
+          const key='registration/' + order.competition + '/' + order.uid,reg=await read(store,key);await save(store,key,{...reg,paid:true,order:payment.order_id,payment:payment.id});
         });
         send({ ok: true }); return;
       }
@@ -86,7 +87,7 @@ export async function createAppServer(store, config = {}) {
         if (!art) { send({ error: 'Image not found.' }, 404); return; }
         send(Buffer.from(await art.arrayBuffer()), 200, { 'content-type': art.httpMetadata.contentType, 'Content-Disposition': 'inline' }); return;
       }
-      const run = () => url.pathname.startsWith('/api/participant/') ? participantRequest(request, environment) : url.pathname.startsWith('/api/admin/') && url.pathname !== '/api/admin/competition' ? adminRequest(request, environment) : app.fetch(request, environment);
+      const run = () => (url.pathname.startsWith('/api/physical/')||url.pathname.startsWith('/api/admin/physical/')) ? physicalRequest(request,environment) : url.pathname.startsWith('/api/participant/') ? participantRequest(request, environment) : url.pathname.startsWith('/api/admin/') && url.pathname !== '/api/admin/competition' ? adminRequest(request, environment) : app.fetch(request, environment);
       let response;
       if (method === 'POST' && url.pathname !== '/api/admin/generate') {
         response = await store.lock('competition-write', run);

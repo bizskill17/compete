@@ -1,0 +1,49 @@
+import { randomBytes } from 'node:crypto';
+const read=async(s,k)=>(await s.get(k))?.json();
+const write=(s,k,v)=>s.put(k,JSON.stringify(v));
+const list=async(s,p)=>{const all=[];let cursor;do{const page=await s.list({prefix:p,cursor});for(const entry of page.objects)all.push({key:entry.key,value:await read(s,entry.key)});cursor=page.truncated?page.cursor:undefined;}while(cursor);return all.filter(x=>x.value);};
+const json=(body,status=200)=>Response.json(body,{status});
+const safeId=x=>typeof x==='string'&&/^[a-zA-Z0-9-]{1,80}$/.test(x);
+const active=r=>!!(r&&(r.paid||r.joined)&&r.cancelled!==true);
+export async function physicalRequest(request,env){
+ const s=env.BUCKET,u=new URL(request.url),path=u.pathname,person=env.identity,admin=person?.admin;
+ if(path==='/api/physical/registration'&&request.method==='GET'){
+  if(!person)return json({error:'Sign in required.'},401);
+  const cid=u.searchParams.get('competition');if(!safeId(cid))return json({error:'Invalid competition.'},400);
+  const c=await read(s,'competition/'+cid),r=await read(s,'registration/'+cid+'/'+person.id);
+  if(!c||!r)return json({error:'Registration not found.'},404);
+  return json({competition:{title:c.title,sessionDate:c.sessionDate,venue:c.venue,venueAddress:c.venueAddress,reportingTime:c.reportingTime,startTime:c.startTime,ageGroups:c.ageGroups||[],instructions:c.instructions},registration:active(r)?{code:r.code||('CMP-'+person.id.slice(0,8).toUpperCase()),name:r.participantName||person.name,school:r.school||'',ageGroup:r.ageGroup||'',category:c.category,checkedInAt:r.checkedInAt||null,payment:r.paid?'Paid':'Free',created:r.created}:null});
+ }
+ if(path==='/api/physical/register'&&request.method==='POST'){
+  if(!person)return json({error:'Sign in required.'},401);
+  const b=await request.json(),cid=String(b.competition||'');if(!safeId(cid))return json({error:'Invalid competition.'},400);
+  const c=await read(s,'competition/'+cid);if(!c||c.judgingMode!=='physical'||c.status!=='open'||Date.now()>Date.parse(c.deadline+'T23:59:59+05:30'))return json({error:'Registration is closed.'},409);
+  const name=String(b.participantName||'').trim(),mobile=String(b.mobile||'').trim(),school=String(b.school||'').trim(),className=String(b.className||'').trim(),guardian=String(b.guardian||'').trim(),ageGroup=String(b.ageGroup||'').trim(),dob=String(b.dob||'').trim(),consent=b.consent===true;
+  if(!name||name.length>100||!/^[0-9]{10}$/.test(mobile)||school.length>120||className.length>40||guardian.length>120||!consent||(dob&&!/^\d{4}-\d{2}-\d{2}$/.test(dob))||((c.ageGroups||[]).length&&!(c.ageGroups||[]).includes(ageGroup)))return json({error:'Enter valid participant information and confirm guardian/participant consent.'},400);
+  const key='registration/'+cid+'/'+person.id,prior=await read(s,key);
+  if(active(prior))return json({error:'You are already registered.'},409);
+  if(c.capacity>0){const existing=await list(s,'registration/'+cid+'/');if(existing.filter(x=>active(x.value)).length>=c.capacity)return json({error:'Registration capacity is full.'},409);}
+  const updated={...prior,code:prior?.code||('CMP-'+randomBytes(6).toString('hex').toUpperCase()),participantName:name,mobile,school,className,guardian,ageGroup,dob,consent:true,created:prior?.created||new Date().toISOString(),cancelled:false};
+  if(c.fee===0){updated.joined=true;updated.free=true;}await write(s,key,updated);
+  return json({registered:active(updated),requiresPayment:c.fee>0,code:updated.code});
+ }
+ if(path==='/api/admin/physical/registrations'&&request.method==='GET'){
+  if(!admin)return json({error:'Administrator access required.'},403);
+  const cid=u.searchParams.get('competition');if(cid&&!safeId(cid))return json({error:'Invalid competition.'},400);
+  const regs=await list(s,cid?'registration/'+cid+'/':'registration/');
+  const competitions=await list(s,'competition/'),people=await list(s,'account/');
+  const comps=new Map(competitions.map(x=>[x.value.id,x.value])),users=new Map(people.map(x=>[x.value.id,x.value]));
+  return json({registrations:regs.map(({key,value:r})=>{const segments=key.split('/'),competition=segments[1],uid=segments[2],c=comps.get(competition),a=users.get(uid);return {competition,uid,title:c?.title||'',name:r.participantName||a?.name||'',mobile:r.mobile||a?.mobile||'',school:r.school||'',className:r.className||'',ageGroup:r.ageGroup||'',code:r.code||'',payment:r.paid?'Paid':r.joined?'Free':'Pending',checkedInAt:r.checkedInAt||'',cancelled:!!r.cancelled,confirmed:active(r)};}).filter(r=>comps.get(r.competition)?.judgingMode==='physical')});
+ }
+ if(path==='/api/admin/physical/checkin'&&request.method==='POST'){
+  if(!admin)return json({error:'Administrator access required.'},403);
+  const b=await request.json(),code=String(b.code||'').trim().toUpperCase(),status=b.status||'present';
+  if(!/^[A-Z0-9-]{5,40}$/.test(code)||!['present','absent'].includes(status))return json({error:'Enter a valid entry code and status.'},400);
+  const rows=await list(s,'registration/'),row=rows.find(x=>x.value.code===code);
+  if(!row)return json({error:'Registration code not found.'},404);
+  if(!active(row.value))return json({error:'Registration is unpaid or cancelled.'},409);
+  if(status==='present'&&row.value.checkedInAt)return json({error:'Participant already checked in.'},409);
+  const updated={...row.value,checkedInAt:status==='present'?new Date().toISOString():null,checkInBy:person.email};await write(s,row.key,updated);return json({ok:true,code,status,checkedInAt:updated.checkedInAt});
+ }
+ return json({error:'Not found.'},404);
+}
