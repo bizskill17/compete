@@ -181,7 +181,7 @@ export async function adminRequest(request, env) {
     if(!entry)return reply({error:'Entry not found.'},404);
     const competition=await read(store,'competition/'+entry.competition);
     if(!competition||competition.judgingMode!=='physical')return reply({error:'This entry is not in a physical judging competition.'},400);
-    if(competition.resultsPublished)return reply({error:'Unpublish results before editing scores.'},409);
+    if(competition.resultsPublished)return reply({error:'Unpublish results before editing scores.'},409);if(!entry.attendanceVerified)return reply({error:'Check-in is required before scoring.'},409);
     if(!Array.isArray(body.scores)||body.scores.length!==competition.criteria.length)return reply({error:'Enter a score for each judging criterion.'},400);
     const scores=body.scores.map((v,i)=>Number(v)),maxTotal=competition.criteria.reduce((n,x)=>n+x.max,0);
     if(scores.some((v,i)=>!Number.isFinite(v)||v<0||v>competition.criteria[i].max))return reply({error:'Scores must be within each criterion maximum.'},400);

@@ -43,7 +43,7 @@ export async function physicalRequest(request,env){
   if(!row)return json({error:'Registration code not found.'},404);
   if(!active(row.value))return json({error:'Registration is unpaid or cancelled.'},409);
   if(status==='present'&&row.value.checkedInAt)return json({error:'Participant already checked in.'},409);
-  const updated={...row.value,checkedInAt:status==='present'?new Date().toISOString():null,checkInBy:person.email};await write(s,row.key,updated);return json({ok:true,code,status,checkedInAt:updated.checkedInAt});
+  const updated={...row.value,checkedInAt:status==='present'?new Date().toISOString():null,checkInBy:person.email};await write(s,row.key,updated);if(status==='present'){const segments=row.key.split('/'),cid=segments[1],uid=segments[2],c=await read(s,'competition/'+cid),id=cid+'_'+uid,old=await read(s,'entry/'+id);if(c?.judgingMode==='physical'&&!old){await write(s,'entry/'+id,{id,uid,competition:cid,name:updated.participantName,title:c.title,competitionTitle:c.title,created:new Date().toISOString(),status:'pending',reviewStatus:'pending',attendanceVerified:true,certificate:'CMP-'+randomBytes(5).toString('hex').toUpperCase()});}}return json({ok:true,code,status,checkedInAt:updated.checkedInAt});
  }
  return json({error:'Not found.'},404);
 }
