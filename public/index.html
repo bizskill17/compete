@@ -145,7 +145,7 @@ body.public-landing .landing-trust svg{color:#fbd372}
 .magic-stage:before{content:"";position:absolute;z-index:-1;inset:8% 8% 8% 10%;border-radius:47% 53% 62% 38% / 44% 51% 49% 56%;background:linear-gradient(144deg,#876ce0,#f38f7c 65%,#ffc45e);transform:rotate(-8deg)}
 .magic-stage:after{content:"";position:absolute;z-index:-1;left:10%;right:8%;bottom:8%;height:25%;background:#151b5a38;border-radius:50%;transform:rotate(-6deg)}
 .magic-character{position:absolute;width:52%;height:auto;filter:drop-shadow(0 6px 2px #18234d29);overflow:visible}
-.magic-character.artist{left:0;bottom:1%;width:58%;animation:magic-rise 5.8s ease-in-out infinite}
+.magic-character.artist{left:21%;bottom:1%;width:58%;animation:magic-rise 5.8s ease-in-out infinite}
 .magic-character.champion{right:0;bottom:3%;width:50%;animation:magic-rise 6.4s ease-in-out -2s infinite}
 .magic-spark{width:44px;height:auto;flex-shrink:0;pointer-events:none;overflow:visible}
 .magic-stage .magic-spark{position:absolute;animation:magic-twinkle 4s ease-in-out infinite}
@@ -375,7 +375,7 @@ function magicChampion(){return `<svg class="magic-character champion" viewBox="
   <path d="M17 34 7 21m14 0 2-13M10 45 1 44m192 58 11-9m-6 21 14 3" stroke="#ffd36e" stroke-width="4" stroke-linecap="round" fill="none"/>
   <path d="m15 155 10 4-5 10-10-4Zm166-6 8 8-8 8-8-8Z" fill="#fff4ba" opacity=".9"/>
 </svg>`;}
-function landingHeroArt(){return '<div class="magic-stage" aria-hidden="true">'+magicArtist()+magicChampion()+magicSpark('star-one','#ffdd73')+magicSpark('star-two','#ffd979')+magicSpark('star-three','#f8e5ff')+magicSpark('star-four','#fff1bd')+magicPencil('magic-doodle pencil-doodle')+'<svg class="magic-doodle orbit-doodle" viewBox="0 0 80 60" aria-hidden="true" focusable="false"><path d="M8 53Q-2 12 43 10T73 45" stroke="#ffe1a2" stroke-width="5" stroke-linecap="round" fill="none" stroke-dasharray="3 10"/><circle cx="69" cy="47" r="6" fill="#ffdd73"/></svg></div>';}
+function landingHeroArt(){return '<div class="magic-stage" aria-hidden="true">'+magicArtist()+magicSpark('star-one','#ffdd73')+magicSpark('star-two','#ffd979')+magicSpark('star-three','#f8e5ff')+magicSpark('star-four','#fff1bd')+magicPencil('magic-doodle pencil-doodle')+'<svg class="magic-doodle orbit-doodle" viewBox="0 0 80 60" aria-hidden="true" focusable="false"><path d="M8 53Q-2 12 43 10T73 45" stroke="#ffe1a2" stroke-width="5" stroke-linecap="round" fill="none" stroke-dasharray="3 10"/><circle cx="69" cy="47" r="6" fill="#ffdd73"/></svg></div>';}
 function drawingMascot(){return '<div class="drawing-mascot" aria-hidden="true">'+magicArtist()+magicSpark('','#7956c7')+'</div>';}
 let website={};let countdownTimer;
 const publicPageTitles={about:'About Compete',contact:'Contact Us',terms:'Terms & Conditions',privacy:'Privacy Policy',refund:'Cancellation & Refund Policy',guidelines:'Competition Guidelines',judging:'Judging & Evaluation Policy',prizes:'Prize Distribution Policy'};
